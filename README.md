@@ -1,3 +1,11 @@
+# Disclaimer
+
+That's true that this come from the Distributor code but I make some revision that
+
+1. Reduce the camera process because i just want to use only the radar.
+2. And maybe some code
+
+
 # KIT PSE84 AI: OV7675 and BGT60TR13C data streaming over USB
 
 This project collects the data of the OV7675 and of the BGT60TR13C and stream them over the USB interface.
