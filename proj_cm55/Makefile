@@ -56,6 +56,20 @@ VERBOSE=
 #
 COMPONENTS+=USBD_BASE
 
+CMSIS_DSP_PATH=../../mtb_shared/cmsis/release-v6.1.1/COMPONENT_CMSIS_DSP
+
+INCLUDES+=\
+    $(CMSIS_DSP_PATH)/Include \
+    $(CMSIS_DSP_PATH)/PrivateInclude \
+    ../../mtb_shared/cmsis/release-v6.1.1/Core/Include
+
+SOURCES+=\
+	$(CMSIS_DSP_PATH)/Source/CommonTables/arm_mve_tables.c \
+    $(CMSIS_DSP_PATH)/Source/TransformFunctions/arm_cfft_f32.c \
+    $(CMSIS_DSP_PATH)/Source/TransformFunctions/arm_cfft_init_f32.c \
+    $(CMSIS_DSP_PATH)/Source/TransformFunctions/arm_bitreversal2.c \
+    $(CMSIS_DSP_PATH)/Source/CommonTables/arm_common_tables.c \
+    $(CMSIS_DSP_PATH)/Source/CommonTables/arm_const_structs.c
 # Like COMPONENTS, but disable optional code that was enabled by default.
 DISABLE_COMPONENTS=
 
@@ -82,7 +96,7 @@ VFP_SELECT+=
 #
 # NOTE: Includes and defines should use the INCLUDES and DEFINES variable
 # above.
-CFLAGS+=
+CFLAGS+=-flax-vector-conversions
 
 # Additional / custom C++ compiler flags.
 #

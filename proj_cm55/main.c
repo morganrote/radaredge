@@ -60,6 +60,7 @@
 
 // Access to retarget-io initialization
 // used to have printf over KitProg3
+#include "driver/radar/radar_dsp.h"
 #include "driver/retarget_io/retarget_io_init.h"
 
 // Driver of the OV7675 camera (over DVP for stream and I2C for configuration)
@@ -72,7 +73,7 @@
 #include "driver/radar/radar.h"
 
 #include "crc.h"
-
+//#include "radar_dsp.h"
 /**
  * @def COM_OVERHEAD
  * Size of the header packet (USB communication)
@@ -92,6 +93,8 @@
  */
 #define COM_CMD_START_STREAM	49
 
+static float32_t radar_magnitude[RADAR_FFT_BINS];
+static radar_dsp_result_t radar_dsp_result;
 
 int main(void)
 {
@@ -169,6 +172,7 @@ int main(void)
     }
 
     printf("Radar initialized - Start streaming\r\n");
+	 radar_dsp_init();
 
     for (;;)
     {
@@ -181,7 +185,7 @@ int main(void)
 
             if (cmd == COM_CMD_START_STREAM)
             {
-Cy_GPIO_Inv(CYBSP_USER_LED1_PORT,
+				Cy_GPIO_Inv(CYBSP_USER_LED1_PORT,
                 CYBSP_USER_LED1_PIN);
                 send_data = 1;
                 counterint = 0;
@@ -201,6 +205,11 @@ Cy_GPIO_Inv(CYBSP_USER_LED1_PORT,
             }
             else
             {
+				radar_dsp_process(
+    radar_data,
+    radar_magnitude,
+    &radar_dsp_result
+);
                 // Toggle radar alive LED
                 Cy_GPIO_Inv(CYBSP_USER_LED1_PORT,
                             CYBSP_USER_LED1_PIN);
