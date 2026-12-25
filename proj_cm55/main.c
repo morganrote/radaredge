@@ -54,10 +54,12 @@
 
 #include "cybsp.h"
 #include "cy_pdl.h"
-
+//#include "cyhal.h"
 #include <stdlib.h>
 #include <string.h>
-
+#include "arm_math.h"
+#include <math.h>
+#include <stdio.h>
 // Access to retarget-io initialization
 // used to have printf over KitProg3
 #include "driver/retarget_io/retarget_io_init.h"
@@ -91,6 +93,144 @@
  * Command enabling to start the streaming of data
  */
 #define COM_CMD_START_STREAM	49
+
+#define FFT_SIZE       128
+#define TEST_FREQUENCY 8
+#define TEST_AMPLITUDE 1000.0f
+#define RANGE_FFT_SIZE       128
+#define RADAR_SAMPLE_RATE    2352941.0f
+#define RADAR_START_FREQ     61020000000.0f
+#define RADAR_END_FREQ       61480000000.0f
+
+/* TODO: Ganti dengan durasi ramp aktual dari konfigurasi sensor. */
+#define RADAR_RTU_VALUE  594.0f
+#define RADAR_SYSCLK     80000000.0f
+
+#define RADAR_RAMP_TIME \
+    (RADAR_RTU_VALUE * 8.0f / RADAR_SYSCLK)
+static arm_rfft_fast_instance_f32 fft_instance;
+
+static float32_t fft_input[FFT_SIZE];
+static float32_t fft_output[FFT_SIZE];
+static arm_rfft_fast_instance_f32 range_fft;
+static float32_t range_input[RANGE_FFT_SIZE];
+static float32_t range_output[RANGE_FFT_SIZE];
+static uint32_t range_frame_counter = 0;
+//static uint32_t last_range_print_ms = 0;
+
+static void radar_range_process(const uint16_t *data)
+{
+    float32_t mean = 0.0f;
+
+    for (uint32_t i = 0; i < RANGE_FFT_SIZE; i++)
+        mean += (float32_t)data[i];
+
+    mean /= RANGE_FFT_SIZE;
+
+    /* DC removal + Hann window */
+    for (uint32_t i = 0; i < RANGE_FFT_SIZE; i++)
+    {
+       float32_t angle =
+    (2.0f * PI * (float32_t)i) /
+    (float32_t)(RANGE_FFT_SIZE - 1U);
+
+float32_t window =
+    0.5f * (1.0f - cosf(angle));
+
+        range_input[i] = ((float32_t)data[i] - mean) * window;
+    }
+
+    arm_rfft_fast_f32(&range_fft,
+                      range_input,
+                      range_output,
+                      0);
+
+    float32_t max_magnitude = 0.0f;
+    uint32_t peak_bin = 0;
+
+    for (uint32_t i = 1; i < RANGE_FFT_SIZE / 2; i++)
+    {
+        float32_t real = range_output[2 * i];
+        float32_t imag = range_output[2 * i + 1];
+
+        float32_t magnitude = real * real + imag * imag;
+
+        if (magnitude > max_magnitude)
+        {
+            max_magnitude = magnitude;
+            peak_bin = i;
+        }
+    }
+
+    float32_t beat_frequency =
+        (float32_t)peak_bin * RADAR_SAMPLE_RATE / RANGE_FFT_SIZE;
+
+    float32_t slope =
+        (RADAR_END_FREQ - RADAR_START_FREQ) / RADAR_RAMP_TIME;
+
+    float32_t range_m =
+        299792458.0f * beat_frequency / (2.0f * slope);
+
+    printf("Radar Range | Peak Bin: %lu | "
+       "Beat Frequency: %.1f Hz | "
+       "Estimated Range: %.3f m\r\n",
+       (unsigned long)peak_bin,
+       beat_frequency,
+       range_m);
+}
+
+static void cmsis_fft_test(void)
+{
+    arm_status status;
+
+    status = arm_rfft_fast_init_128_f32(&fft_instance);
+
+    if (status != ARM_MATH_SUCCESS)
+    {
+        printf("CMSIS FFT initialization FAILED: %d\r\n", status);
+        return;
+    }
+
+    /* Generate a sine wave with frequency bin 8 */
+    for (uint32_t i = 0; i < FFT_SIZE; i++)
+    {
+        fft_input[i] = TEST_AMPLITUDE *
+                       arm_sin_f32(2.0f * PI * TEST_FREQUENCY *
+                                   (float32_t)i / FFT_SIZE);
+    }
+
+    /* Execute 128-point real FFT */
+    arm_rfft_fast_f32(&fft_instance,
+                      fft_input,
+                      fft_output,
+                      0);
+
+    /* Find peak frequency bin, excluding DC */
+    float32_t max_value = 0.0f;
+    uint32_t peak_bin = 0;
+
+    for (uint32_t i = 1; i < FFT_SIZE / 2; i++)
+    {
+        float32_t real = fft_output[2 * i];
+        float32_t imag = fft_output[2 * i + 1];
+
+        float32_t magnitude = sqrtf(real * real + imag * imag);
+
+        if (magnitude > max_value)
+        {
+            max_value = magnitude;
+            peak_bin = i;
+        }
+    }
+
+    printf("\r\n===== CMSIS-DSP FFT TEST =====\r\n");
+    printf("FFT size      : %d\r\n", FFT_SIZE);
+    printf("Input bin     : %d\r\n", TEST_FREQUENCY);
+    printf("Detected bin  : %lu\r\n", (unsigned long)peak_bin);
+    printf("Peak magnitude: %.2f\r\n", max_value);
+    printf("FFT result    : %s\r\n",
+           (peak_bin == TEST_FREQUENCY) ? "PASS" : "FAIL");
+}
 
 
 int main(void)
@@ -168,8 +308,14 @@ int main(void)
         return 0;
     }
 
+	if (arm_rfft_fast_init_f32(&range_fft, RANGE_FFT_SIZE)
+        != ARM_MATH_SUCCESS)
+{
+    printf("Range FFT initialization FAILED\r\n");
+    return 0;
+}
     printf("Radar initialized - Start streaming\r\n");
-
+	cmsis_fft_test();
     for (;;)
     {
         uint8_t cmd = 0;
@@ -181,8 +327,7 @@ int main(void)
 
             if (cmd == COM_CMD_START_STREAM)
             {
-Cy_GPIO_Inv(CYBSP_USER_LED1_PORT,
-                CYBSP_USER_LED1_PIN);
+				Cy_GPIO_Inv(CYBSP_USER_LED1_PORT, CYBSP_USER_LED1_PIN);
                 send_data = 1;
                 counterint = 0;
             }
@@ -201,6 +346,15 @@ Cy_GPIO_Inv(CYBSP_USER_LED1_PORT,
             }
             else
             {
+
+				range_frame_counter++;
+
+if (range_frame_counter >= 10U)
+{
+    range_frame_counter = 0;
+    radar_range_process(radar_data);
+}
+				//printf("Available to read data radar\r\n");
                 // Toggle radar alive LED
                 Cy_GPIO_Inv(CYBSP_USER_LED1_PORT,
                             CYBSP_USER_LED1_PIN);

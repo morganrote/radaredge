@@ -66,12 +66,26 @@ CORE_NAME=CM55_0
 # tree for source code and builds it. The SOURCES variable can be used to
 # manually add source code to the build process from a location not searched
 # by default, or otherwise not found by the build system.
-SOURCES+=
+
 
 # Like SOURCES, but for include directories. Value should be paths to
 # directories (without a leading -I).
-INCLUDES+=
+CMSIS_DSP_PATH=../../mtb_shared/cmsis/release-v6.1.1/COMPONENT_CMSIS_DSP
 
+INCLUDES+= \
+    $(CMSIS_DSP_PATH)/Include \
+    $(CMSIS_DSP_PATH)/PrivateInclude
+
+CFLAGS+= -flax-vector-conversions
+
+SOURCES+= \
+    $(CMSIS_DSP_PATH)/Source/TransformFunctions/arm_rfft_fast_f32.c \
+    $(CMSIS_DSP_PATH)/Source/TransformFunctions/arm_rfft_fast_init_f32.c \
+    $(CMSIS_DSP_PATH)/Source/TransformFunctions/arm_cfft_f32.c \
+    $(CMSIS_DSP_PATH)/Source/TransformFunctions/arm_cfft_init_f32.c \
+    $(CMSIS_DSP_PATH)/Source/CommonTables/arm_common_tables.c \
+    $(CMSIS_DSP_PATH)/Source/CommonTables/arm_mve_tables.c \
+    $(CMSIS_DSP_PATH)/Source/FastMathFunctions/arm_sin_f32.c
 # Add additional defines to the build process (without a leading -D).
 DEFINES+=CY_RETARGET_IO_CONVERT_LF_TO_CRLF
 
